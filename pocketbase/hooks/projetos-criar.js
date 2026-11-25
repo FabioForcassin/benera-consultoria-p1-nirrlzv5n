@@ -5,6 +5,10 @@
 // definida por PATCH depois do cadastro — o consultor não anexava arquivo nenhum em
 // projeto criado pela tela (achado P1 do stress test). A criação agora grava a pasta
 // junto, com as mesmas guardas de caminho do projeto-editar.js.
+//
+// IMPORTANTE (lição do runtime): esta rota mora NESTE arquivo, no nome original.
+// Rota que muda de arquivo NÃO é registrada de novo no pod — o caminho fica preso ao
+// registro antigo. Conteúdo novo vai no mesmo arquivo, sempre.
 routerAdd(
   'POST',
   '/backend/v1/projects',

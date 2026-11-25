@@ -7,6 +7,10 @@
 // aceitar (achado P0 do stress test). Decisão: enquanto não houver SMTP, o token sai
 // na resposta. O banco continua guardando apenas o hash.
 // Auditoria grava que o convite foi criado, SEM o token.
+//
+// IMPORTANTE (lição do runtime): esta rota mora NESTE arquivo, no nome original.
+// Rota que muda de arquivo NÃO é registrada de novo no pod — o caminho fica preso ao
+// registro antigo e responde 404. Conteúdo novo vai no mesmo arquivo, sempre.
 routerAdd(
   'POST',
   '/backend/v1/invites',
