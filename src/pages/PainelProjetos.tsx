@@ -1317,14 +1317,13 @@ export default function PainelProjetos() {
         <div className="bg-white rounded-2xl border border-slate-200/80 p-8 shadow-[0_20px_40px_rgba(0,0,0,0.06)] animate-benera-form">
           {aba === 'carteira' && (
             <>
-              <h1 className="text-2xl font-bold text-[#0B3556] tracking-tight mb-2">
-                Carteira de projetos
-              </h1>
-              <p className="text-sm text-[#4B5563] mb-6">
-                {podeCadastrar
-                  ? 'Clique em um projeto para abrir o cartão 360. Filtre se quiser — a lista já vem completa.'
-                  : 'Seus projetos alocados. Clique para abrir o cartão e avançar etapas.'}
-              </p>
+              <div className="mb-4">
+                <p className="text-[13.5px] text-slate-600">
+                  {podeCadastrar
+                    ? 'Filtre se quiser — a lista já vem completa.'
+                    : 'Seus projetos alocados. Clique para abrir o cartão e avançar etapas.'}
+                </p>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-4">
                 <Select value={fEtapa} onValueChange={setFEtapa}>
