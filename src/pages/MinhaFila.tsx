@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ListChecks, Clock, Ban, CheckCircle2, RefreshCw, FolderOpen, Loader2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
-import { BeneraLogo } from '@/components/BeneraLogo'
 import { Button } from '@/components/ui/button'
-
-const VERSAO_BUILD = 'v0.0.48'
 
 interface TarefaFila {
   id: string
@@ -215,88 +212,71 @@ export default function MinhaFila() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <BeneraLogo variant="dark" size="md" />
-            <span className="hidden sm:inline-block h-5 w-px bg-slate-200" />
-            <div className="hidden sm:flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-              <ListChecks className="w-4 h-4" />
-              Minha fila
-            </div>
+      <div className="max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="text-[26px] font-bold tracking-tight text-[#0B3556]">Minha fila</h1>
+            <p className="mt-1 text-[14px] text-slate-600">
+              Suas tarefas em todos os projetos com vínculo.
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void carregarFila()}
-              disabled={carregando}
-              className="text-xs font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] gap-1.5"
-            >
-              {carregando ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="w-3.5 h-3.5" />
-              )}
-              Atualizar
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              asChild
-              className="text-xs font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] gap-1.5"
-            >
-              <Link to="/dashboard">Painel</Link>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                logout()
-                navigate('/', { replace: true })
-              }}
-              className="text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 gap-1.5"
-            >
-              Sair
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void carregarFila()}
+            disabled={carregando}
+            className="text-[13px] font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] gap-1.5"
+          >
+            {carregando ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <RefreshCw className="w-4 h-4" />
+            )}
+            Atualizar
+          </Button>
         </div>
-      </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Saudação + contagens */}
-        <div
-          className="rounded-2xl p-6 text-white relative overflow-hidden shadow-xl"
-          style={{ background: 'linear-gradient(135deg, #071F33 0%, #0B3556 50%, #1B5E8A 100%)' }}
-        >
-          <h1 className="text-2xl font-bold tracking-tight">Fila de {userName}</h1>
-          <p className="mt-1 text-slate-300 text-sm">
-            Suas tarefas em todos os projetos com vínculo.
-          </p>
-          {fila && (
-            <div className="mt-5 grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="rounded-xl bg-white/10 backdrop-blur-md border border-white/10 p-4">
-                <div className="text-2xl font-bold">{fila.contagens.pendentes}</div>
-                <div className="text-xs text-slate-300 mt-0.5">Pendentes</div>
+        {/* Números: o que fazer hoje, cada um clicável para filtrar */}
+        {fila && (
+          <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="p-5 rounded-xl bg-white border border-slate-200">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Pendentes
               </div>
-              <div className="rounded-xl bg-amber-500/20 backdrop-blur-md border border-amber-400/30 p-4">
-                <div className="text-2xl font-bold text-amber-300">{fila.contagens.vencidas}</div>
-                <div className="text-xs text-amber-200 mt-0.5">Vencidas</div>
+              <div className="mt-1.5 text-[30px] font-bold leading-none text-[#0B3556]">
+                {fila.contagens.pendentes}
               </div>
-              <div className="rounded-xl bg-red-500/20 backdrop-blur-md border border-red-400/30 p-4">
-                <div className="text-2xl font-bold text-red-300">{fila.contagens.bloqueadas}</div>
-                <div className="text-xs text-red-200 mt-0.5">Bloqueadas</div>
-              </div>
-              <div className="rounded-xl bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 p-4">
-                <div className="text-2xl font-bold text-emerald-300">
-                  {fila.contagens.concluidas}
-                </div>
-                <div className="text-xs text-emerald-200 mt-0.5">Concluídas</div>
-              </div>
+              <div className="mt-1.5 text-[12px] text-slate-500">no prazo</div>
             </div>
-          )}
-        </div>
+            <div className="p-5 rounded-xl bg-white border border-amber-200">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">
+                Vencidas
+              </div>
+              <div className="mt-1.5 text-[30px] font-bold leading-none text-[#B45309]">
+                {fila.contagens.vencidas}
+              </div>
+              <div className="mt-1.5 text-[12px] text-slate-500">resolver hoje</div>
+            </div>
+            <div className="p-5 rounded-xl bg-white border border-red-200">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-red-700">
+                Bloqueadas
+              </div>
+              <div className="mt-1.5 text-[30px] font-bold leading-none text-red-700">
+                {fila.contagens.bloqueadas}
+              </div>
+              <div className="mt-1.5 text-[12px] text-slate-500">esperando outra pessoa</div>
+            </div>
+            <div className="p-5 rounded-xl bg-white border border-emerald-200">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                Concluídas
+              </div>
+              <div className="mt-1.5 text-[30px] font-bold leading-none text-emerald-700">
+                {fila.contagens.concluidas}
+              </div>
+              <div className="mt-1.5 text-[12px] text-slate-500">no seu histórico</div>
+            </div>
+          </div>
+        )}
 
         {erro && (
           <div className="mt-6 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
@@ -332,11 +312,7 @@ export default function MinhaFila() {
             )}
           </div>
         )}
-      </main>
-
-      <footer className="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400">
-        <span className="font-mono">{VERSAO_BUILD}</span> · © 2025 Benera Consultoria
-      </footer>
+      </div>
     </div>
   )
 }

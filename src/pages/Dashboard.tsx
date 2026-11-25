@@ -1,23 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import {
-  LogOut,
-  User,
-  UserPlus,
-  FolderPlus,
-  ListFilter,
-  ShieldCheck,
-  CheckCircle2,
-  Building2,
-  FolderKanban,
-  Users,
-  Settings,
-  Bell,
-  Sparkles,
-  BarChart3,
-} from 'lucide-react'
+import { User } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
-import { BeneraLogo } from '@/components/BeneraLogo'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -32,6 +16,108 @@ export default function Dashboard() {
   const isLider = role === 'lider'
   const navigate = useNavigate()
   const [profileModalOpen, setProfileModalOpen] = useState(false)
+
+  // v2 (25/11, UX-14): o dashboard deixou de mostrar "Sessão Autenticada" e três cards
+  // de módulo que não eram clicáveis. Agora mostra os números do dia e as próximas
+  // tarefas — o que a pessoa abre o sistema para saber.
+  const [numeros, setNumeros] = useState({
+    vencidas: 0,
+    pendentes: 0,
+    bloqueadas: 0,
+    projetos: 0,
+  })
+  const [proximas, setProximas] = useState<
+    {
+      id: string
+      titulo: string
+      project_key: string
+      project_name: string
+      project_stage: string
+      rotuloPrazo: string
+      atrasada: boolean
+    }[]
+  >([])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let vivo = true
+    const fmt = (iso: string) => {
+      if (!iso) return ''
+      const [a, m, d] = iso.slice(0, 10).split('-')
+      return a && m && d ? `${d}/${m}/${a}` : iso
+    }
+    const rotulo = (iso: string, atrasada: boolean, status: string) => {
+      if (!iso) return 'sem prazo'
+      const alvo = new Date(iso.slice(0, 10) + 'T00:00:00')
+      const hoje = new Date()
+      hoje.setHours(0, 0, 0, 0)
+      const dif = Math.round((hoje.getTime() - alvo.getTime()) / 86400000)
+      if (status === 'concluida') return fmt(iso)
+      if (dif > 0) return `venceu há ${dif}d`
+      if (dif === 0) return 'vence hoje'
+      return `em ${Math.abs(dif)}d`
+    }
+    const carregar = async () => {
+      try {
+        const pb = (await import('@/lib/pocketbase/client')).default
+        const [f, p] = await Promise.all([
+          pb.send('/backend/v1/minhas-tarefas', { method: 'GET' }),
+          pb.send('/backend/v1/projects', { method: 'GET' }),
+        ])
+        if (!vivo) return
+        const fila = f as {
+          contagens?: { pendentes?: number; vencidas?: number; bloqueadas?: number }
+          pendentes?: {
+            id: string
+            titulo: string
+            project_key: string
+            project_name: string
+            project_stage: string
+            due_date: string
+            status: string
+            atrasada: boolean
+          }[]
+          vencidas?: {
+            id: string
+            titulo: string
+            project_key: string
+            project_name: string
+            project_stage: string
+            due_date: string
+            status: string
+            atrasada: boolean
+          }[]
+        }
+        const c = fila.contagens || {}
+        const projs = (p as { items: unknown[] }).items || []
+        setNumeros({
+          vencidas: c.vencidas || 0,
+          pendentes: c.pendentes || 0,
+          bloqueadas: c.bloqueadas || 0,
+          projetos: projs.length,
+        })
+        // Vencidas primeiro, depois pendentes — o que precisa de ação antes.
+        const lista = [...(fila.vencidas || []), ...(fila.pendentes || [])].slice(0, 5)
+        setProximas(
+          lista.map((t) => ({
+            id: t.id,
+            titulo: t.titulo,
+            project_key: t.project_key,
+            project_name: t.project_name,
+            project_stage: t.project_stage,
+            atrasada: t.atrasada,
+            rotuloPrazo: rotulo(t.due_date, t.atrasada, t.status),
+          })),
+        )
+      } catch {
+        // silencioso: o dashboard não pode quebrar por número que não veio
+      }
+    }
+    void carregar()
+    return () => {
+      vivo = false
+    }
+  }, [isAuthenticated])
 
   // Proteção da rota: se não autenticado após carregamento, redireciona para /
   useEffect(() => {
@@ -66,208 +152,124 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
-      {/* Barra de Navegação Corporativa */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <BeneraLogo variant="dark" size="md" />
-            <span className="hidden sm:inline-block h-5 w-px bg-slate-200" />
-            <div className="hidden sm:flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Portal do Colaborador
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              asChild
-              className="text-xs font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] hover:bg-slate-50 gap-1.5"
-            >
-              <Link to="/fila">
-                <ListFilter className="w-3.5 h-3.5" />
-                <span>Minha fila</span>
-              </Link>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              asChild
-              className="text-xs font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] hover:bg-slate-50 gap-1.5"
-            >
-              <Link to="/painel">
-                <BarChart3 className="w-3.5 h-3.5" />
-                <span>Painel operacional</span>
-              </Link>
-            </Button>
-
-            {isAdmin && (
-              <Button
-                variant="outline"
-                size="sm"
-                asChild
-                className="text-xs font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] hover:bg-slate-50 gap-1.5"
-              >
-                <Link to="/convites">
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Convidar usuário</span>
-                </Link>
-              </Button>
-            )}
-
-            {(isAdmin || isLider) && (
-              <Button
-                variant="outline"
-                size="sm"
-                asChild
-                className="text-xs font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] hover:bg-slate-50 gap-1.5"
-              >
-                <Link to="/projetos">
-                  <FolderPlus className="w-3.5 h-3.5" />
-                  <span>Projetos</span>
-                </Link>
-              </Button>
-            )}
-
-            {!isAdmin && !isLider && (
-              <Button
-                variant="outline"
-                size="sm"
-                asChild
-                className="text-xs font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] hover:bg-slate-50 gap-1.5"
-              >
-                <Link to="/projetos">
-                  <ListFilter className="w-3.5 h-3.5" />
-                  <span>Meus projetos</span>
-                </Link>
-              </Button>
-            )}
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setProfileModalOpen(true)}
-              className="text-xs font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] hover:bg-slate-50 gap-1.5"
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>Editar perfil</span>
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleLogout}
-              className="text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 gap-1.5"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sair</span>
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      {/* Conteúdo Principal */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
-        {/* Banner de Boas-Vindas */}
-        <div
-          className="rounded-2xl p-6 md:p-10 text-white relative overflow-hidden shadow-xl"
-          style={{
-            background: 'linear-gradient(135deg, #071F33 0%, #0B3556 50%, #1B5E8A 100%)',
-          }}
-        >
-          <div className="relative z-10 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-[#E6C67A] text-xs font-semibold tracking-wider uppercase mb-4 border border-white/10">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#C9A24B]" />
-              Sessão Autenticada
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white">
-              Bem-vindo, {userName}
+      <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="text-[26px] font-bold tracking-tight text-[#0B3556]">
+              Olá, {userName.split(' ')[0]}
             </h1>
-
-            <p className="mt-3 text-slate-300 text-sm sm:text-base leading-relaxed">
-              Você está conectado ao sistema de gestão e desenho organizacional da Benera
-              Consultoria. Aqui são orquestrados os diagnósticos salariais, pesquisas de remuneração
-              e arquitetura corporativa.
+            <p className="mt-1 text-[14px] text-slate-600">
+              O que precisa de você agora — o resto está a um clique.
             </p>
-
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-white/10 text-xs font-mono text-slate-200">
-                Email: {user.email}
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-medium">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Conta Verificada
-              </span>
-            </div>
           </div>
-
-          <div className="absolute right-0 bottom-0 opacity-10 pointer-events-none transform translate-x-10 translate-y-10">
-            <BeneraLogo variant="light" size="lg" showTagline={false} />
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setProfileModalOpen(true)}
+            className="text-[13px] font-semibold border-slate-200 text-slate-700 hover:text-[#0B3556] hover:bg-slate-50 gap-1.5"
+          >
+            <User className="w-4 h-4" />
+            Meu perfil
+          </Button>
         </div>
 
-        {/* Módulos do Sistema de Consultoria */}
-        <div className="mt-10">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-lg font-bold text-[#0B3556]">
-                Módulos de Remuneração e Desenho Organizacional
-              </h2>
-              <p className="text-xs text-slate-500">
-                Acesso aos painéis de diagnóstico e governança
-              </p>
+        {/* Números do dia: o que responder antes de qualquer rolagem */}
+        <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Link
+            to="/fila"
+            className="p-5 rounded-xl bg-white border border-slate-200 hover:border-[#0B3556]/40 hover:shadow-sm transition-all"
+          >
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">
+              Vencidas
             </div>
+            <div className="mt-1.5 text-[30px] font-bold leading-none text-[#B45309]">
+              {numeros.vencidas}
+            </div>
+            <div className="mt-1.5 text-[12px] text-slate-500">resolver hoje</div>
+          </Link>
+          <Link
+            to="/fila"
+            className="p-5 rounded-xl bg-white border border-slate-200 hover:border-[#0B3556]/40 hover:shadow-sm transition-all"
+          >
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Minhas pendentes
+            </div>
+            <div className="mt-1.5 text-[30px] font-bold leading-none text-[#0B3556]">
+              {numeros.pendentes}
+            </div>
+            <div className="mt-1.5 text-[12px] text-slate-500">tarefas atribuídas a você</div>
+          </Link>
+          <Link
+            to="/fila"
+            className="p-5 rounded-xl bg-white border border-slate-200 hover:border-[#0B3556]/40 hover:shadow-sm transition-all"
+          >
+            <div className="text-[11px] font-bold uppercase tracking-wider text-red-700">
+              Bloqueadas
+            </div>
+            <div className="mt-1.5 text-[30px] font-bold leading-none text-red-700">
+              {numeros.bloqueadas}
+            </div>
+            <div className="mt-1.5 text-[12px] text-slate-500">esperando outra pessoa</div>
+          </Link>
+          <Link
+            to="/projetos"
+            className="p-5 rounded-xl bg-white border border-slate-200 hover:border-[#0B3556]/40 hover:shadow-sm transition-all"
+          >
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Projetos ativos
+            </div>
+            <div className="mt-1.5 text-[30px] font-bold leading-none text-slate-800">
+              {numeros.projetos}
+            </div>
+            <div className="mt-1.5 text-[12px] text-slate-500">na sua carteira</div>
+          </Link>
+        </div>
+
+        {/* Próximas tarefas — o trabalho real, não módulos decorativos */}
+        <div className="mt-8">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-[16px] font-bold text-[#0B3556]">Suas próximas tarefas</h2>
+            <Link to="/fila" className="text-[13px] font-semibold text-[#0B3556] hover:underline">
+              Ver a fila completa
+            </Link>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Card 1 */}
-            <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-              <div className="w-10 h-10 rounded-lg bg-[#0B3556]/10 text-[#0B3556] flex items-center justify-center mb-4">
-                <Building2 className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-semibold text-slate-900">Benera Valor</h3>
-              <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                Plano de cargos e salários competitivos, remuneração variável e incentivos de longo
-                prazo.
-              </p>
-              <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-medium text-[#0B3556]">
-                <span>Status: Operacional</span>
-                <span className="text-[#C9A24B] font-semibold">Ativo</span>
-              </div>
+          {proximas.length === 0 ? (
+            <div className="p-6 rounded-xl bg-white border border-slate-200 text-center">
+              <p className="text-[14px] text-slate-600">Nenhuma tarefa atribuída a você agora.</p>
+              <Link
+                to="/projetos"
+                className="inline-block mt-3 text-[13px] font-semibold text-[#0B3556] hover:underline"
+              >
+                Ver os projetos da carteira
+              </Link>
             </div>
-
-            {/* Card 2 */}
-            <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-              <div className="w-10 h-10 rounded-lg bg-[#0B3556]/10 text-[#0B3556] flex items-center justify-center mb-4">
-                <FolderKanban className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-semibold text-slate-900">Benera Estrutura</h3>
-              <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                Arquitetura organizacional para agilidade decisória, otimização de spans e camadas.
-              </p>
-              <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-medium text-[#0B3556]">
-                <span>Status: Operacional</span>
-                <span className="text-[#C9A24B] font-semibold">Ativo</span>
-              </div>
+          ) : (
+            <div className="rounded-xl bg-white border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+              {proximas.map((t) => (
+                <Link
+                  key={t.id}
+                  to={`/projetos?projeto=${encodeURIComponent(t.project_key)}&tarefa=${encodeURIComponent(t.id)}`}
+                  className="flex items-center gap-4 px-5 py-3.5 hover:bg-slate-50 transition-colors"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[14px] font-semibold text-slate-800 truncate">
+                      {t.titulo}
+                    </div>
+                    <div className="text-[12.5px] text-slate-600 mt-0.5">
+                      {t.project_name} · {t.project_stage}
+                    </div>
+                  </div>
+                  <div
+                    className={`text-[12.5px] font-semibold shrink-0 ${
+                      t.atrasada ? 'text-[#B45309]' : 'text-slate-500'
+                    }`}
+                  >
+                    {t.rotuloPrazo}
+                  </div>
+                </Link>
+              ))}
             </div>
-
-            {/* Card 3 */}
-            <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-              <div className="w-10 h-10 rounded-lg bg-[#0B3556]/10 text-[#0B3556] flex items-center justify-center mb-4">
-                <Users className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-semibold text-slate-900">Benera Ritmo & Cultura</h3>
-              <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                Disciplina de execução, metas OKR, calibração de valores e engajamento.
-              </p>
-              <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-medium text-[#0B3556]">
-                <span>Status: Operacional</span>
-                <span className="text-[#C9A24B] font-semibold">Ativo</span>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </main>
 
@@ -333,14 +335,6 @@ export default function Dashboard() {
           </div>
         </DialogContent>
       </Dialog>
-
-      {/* Rodapé Corporativo */}
-      <footer className="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
-        <p>© 2025 Benera Consultoria. Todos os direitos reservados.</p>
-        <p className="text-[11px] text-slate-400 mt-0.5">
-          Ambiente restrito aos consultores e parceiros autorizados da Benera.
-        </p>
-      </footer>
     </div>
   )
 }
