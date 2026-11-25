@@ -1292,25 +1292,20 @@ export default function PainelProjetos() {
     return found ? found.name : p
   }
 
+  // v2 (25/11, UX-02/06): o header próprio desta tela saiu — o AppShell já tem
+  // navegação, breadcrumb e versão. A largura subiu de 900px para 1400px: o Kanban
+  // de 5 colunas não cabia e obrigava rolagem horizontal dentro de uma caixa estreita.
   return (
-    <div className="min-h-screen w-full flex flex-col justify-between items-center p-6 md:p-12 bg-white md:bg-grid-benera">
-      <div className="w-full max-w-[900px] pt-4 flex items-center justify-between">
-        <Link to="/dashboard" className="inline-block">
-          <BeneraLogo variant="dark" size="md" />
-        </Link>
-        <div className="flex items-center gap-3">
-          <span className="text-[10px] font-mono text-slate-300">{VERSAO_BUILD}</span>
-          <Link
-            to="/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#0B3556] transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Voltar ao painel
-          </Link>
+    <div className="min-h-screen w-full bg-[#F8FAFC]">
+      <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mb-5">
+          <h1 className="text-[26px] font-bold tracking-tight text-[#0B3556]">
+            Carteira de projetos
+          </h1>
+          <p className="mt-1 text-[14px] text-slate-600">
+            Clique em um projeto para abrir o cartão. Filtre se quiser — a lista já vem completa.
+          </p>
         </div>
-      </div>
-
-      <div className="w-full max-w-[900px] my-auto py-8">
         <div className="flex gap-2 mb-6 flex-wrap">
           {tabBtn('carteira', 'Carteira', <ListFilter className="w-4 h-4" />)}
           {isAdmin && tabBtn('esteira', 'Esteira', <Settings2 className="w-4 h-4" />)}
