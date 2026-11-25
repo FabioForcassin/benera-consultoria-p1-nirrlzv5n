@@ -207,6 +207,17 @@ export default function PainelProjetos() {
   const [prioridade, setPrioridade] = useState('')
   const [prazo, setPrazo] = useState('')
   const [proximaAcao, setProximaAcao] = useState('')
+  // v2 (25/11): a pasta do SharePoint passou a ser pedida no cadastro. Sem ela o
+  // consultor não anexa arquivo nenhum (achado P1 do stress test). O nome padrão é
+  // proposto a partir da chave, e o admin pode trocar.
+  const [spFolderProj, setSpFolderProj] = useState('')
+  const [templateProj, setTemplateProj] = useState('')
+  const [templatesProj, setTemplatesProj] = useState<
+    { id: string; nome: string; tarefas?: number }[]
+  >([])
+  const [projCriado, setProjCriado] = useState<string | null>(null)
+  // v2 (25/11, UX-01): id da tarefa que veio da fila, para destacar e rolar até ela.
+  const [tarefaFoco, setTarefaFoco] = useState<string | null>(null)
   const [projMsg, setProjMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [carregando, setCarregando] = useState(false)
 
@@ -311,6 +322,34 @@ export default function PainelProjetos() {
   const [apMsg, setApMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [apCarregando, setApCarregando] = useState(false)
 
+  // v2 (25/11, UX-01): link vindo da fila (/projetos?projeto=KEY&tarefa=ID) abre o
+  // cartão do projeto já aberto, com a tarefa em foco. Antes a fila caía no Kanban
+  // genérico e o consultor refazia todo o caminho a cada tarefa.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const chave = params.get('projeto')
+    const idTarefa = params.get('tarefa')
+    if (!chave) return
+    let vivo = true
+    const abrirDoLink = async () => {
+      try {
+        const r = await pb.send('/backend/v1/projects', { method: 'GET' })
+        const itens = (r as { items: Projeto[] }).items
+        const alvo = itens.find((x) => x.project_key === chave)
+        if (alvo && vivo) {
+          setAba('carteira')
+          await abrirCartao(alvo, idTarefa || undefined)
+        }
+      } catch {
+        // se falhar, o usuário continua na carteira normal
+      }
+    }
+    void abrirDoLink()
+    return () => {
+      vivo = false
+    }
+  }, [])
+
   // Carrega tudo no mount (etapas/prioridades para TODOS os papéis) + auto-refresh 30s
   useEffect(() => {
     void carregarCarteira()
@@ -338,6 +377,15 @@ export default function PainelProjetos() {
       setPrioridades((pr as { items: Prioridade[] }).items)
     } catch {
       // Catálogos ficam vazios; os selects mostram placeholder e o usuário recarrega a página.
+    }
+    // Templates de tarefas: só faz sentido para quem cadastra projeto.
+    if (podeCadastrar) {
+      try {
+        const t = await pb.send('/backend/v1/task-templates', { method: 'GET' })
+        setTemplatesProj((t as { items: { id: string; nome: string; tarefas?: number }[] }).items)
+      } catch {
+        setTemplatesProj([])
+      }
     }
   }
 
@@ -436,11 +484,14 @@ export default function PainelProjetos() {
     }
   }
 
-  const abrirCartao = async (p: Projeto) => {
+  const abrirCartao = async (p: Projeto, focoTarefa?: string) => {
     setCartaoAberto(p)
     setCartao(null)
     setTimeline([])
     setEditMsg(null)
+    // v2 (25/11, UX-01): veio da fila com uma tarefa em foco — guardamos o id para
+    // destacar a tarefa depois que a lista carregar.
+    setTarefaFoco(focoTarefa || null)
     setTransicaoDestino('')
     setKickoffInput('')
     setTarefas([])
@@ -1133,12 +1184,38 @@ export default function PainelProjetos() {
           priority: prioridade,
           due_date: prazo,
           next_action: proximaAcao.trim(),
+          sp_folder: spFolderProj.trim(),
         }),
       })
+      const chaveCriada = projKey.trim().toUpperCase()
+
+      // v2 (25/11): aplicar o template escolhido já na criação. Antes o recurso só
+      // existia por API e cada projeto voltava a ser digitado tarefa por tarefa.
+      let msgTemplate = ''
+      if (templateProj) {
+        try {
+          const r = await pb.send(
+            `/backend/v1/projects/${encodeURIComponent(chaveCriada)}/aplicar-template`,
+            { method: 'POST', body: JSON.stringify({ template_id: templateProj }) },
+          )
+          const criadas = (r as { criadas?: number }).criadas ?? 0
+          if (criadas > 0) msgTemplate = ` ${criadas} tarefas do template foram criadas.`
+        } catch (errTpl) {
+          msgTemplate =
+            ' O projeto foi criado, mas o template não pôde ser aplicado — abra o cartão e aplique de novo.'
+        }
+      }
+
       setProjMsg({
         ok: true,
-        text: `Projeto "${projNome.trim()}" criado com sucesso! Você é o admin do projeto. Ele já aparece na Carteira.`,
+        text:
+          `Projeto "${projNome.trim()}" criado com sucesso! Você é o admin do projeto. Ele já aparece na Carteira.` +
+          msgTemplate +
+          (spFolderProj.trim()
+            ? ''
+            : ' Atenção: sem pasta do SharePoint o consultor não anexa arquivos.'),
       })
+      setProjCriado(chaveCriada)
       setProjKey('')
       setProjNome('')
       setClienteId('')
@@ -1148,6 +1225,8 @@ export default function PainelProjetos() {
       setPrioridade('')
       setPrazo('')
       setProximaAcao('')
+      setSpFolderProj('')
+      setTemplateProj('')
       await carregarCatalogos()
       await carregarCarteira(true)
     } catch (err) {
@@ -1793,7 +1872,18 @@ export default function PainelProjetos() {
                     </Label>
                     <Input
                       value={projKey}
-                      onChange={(e) => setProjKey(e.target.value)}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        setProjKey(v)
+                        // sugere a pasta do SharePoint a partir da chave, se o campo
+                        // ainda não foi preenchido à mão
+                        if (
+                          !spFolderProj ||
+                          spFolderProj === `00 - ${projKey.trim().toUpperCase()}`
+                        ) {
+                          setSpFolderProj(v.trim() ? `00 - ${v.trim().toUpperCase()}` : '')
+                        }
+                      }}
                       placeholder="PROJ-XXX-001"
                       className="h-11 text-sm"
                     />
@@ -1947,6 +2037,44 @@ export default function PainelProjetos() {
                     placeholder="Ex.: Agendar kick-off com o cliente"
                     className="h-11 text-sm"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                      Pasta no SharePoint
+                    </Label>
+                    <Input
+                      value={spFolderProj}
+                      onChange={(e) => setSpFolderProj(e.target.value)}
+                      placeholder="00 - PROJ-XXX-001"
+                      className="h-11 text-sm"
+                    />
+                    <p className="text-[12px] text-slate-600 leading-snug">
+                      Sem pasta mapeada, o consultor não consegue anexar arquivos ao projeto.
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                      Roteiro de tarefas
+                    </Label>
+                    <Select value={templateProj} onValueChange={setTemplateProj}>
+                      <SelectTrigger className="w-full h-11 text-sm">
+                        <SelectValue placeholder="Nenhum — criar em branco" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {templatesProj.map((t) => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.nome}
+                            {t.tarefas ? ` (${t.tarefas} tarefas)` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-[12px] text-slate-600 leading-snug">
+                      As tarefas nascem com prazo calculado a partir do início do projeto.
+                    </p>
+                  </div>
                 </div>
 
                 <Button

@@ -92,70 +92,109 @@ export default function MinhaFila() {
 
   const userName = user.name || user.email.split('@')[0] || 'Usuário'
 
-  const renderCard = (t: TarefaFila) => (
-    <div
-      key={t.id}
-      className={`p-4 rounded-xl border bg-white ${
-        t.status === 'bloqueada'
-          ? 'border-red-300'
-          : t.atrasada
-            ? 'border-amber-300'
-            : 'border-slate-200'
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-sm font-semibold text-[#0B3556] flex items-center gap-2 flex-wrap">
-            {t.titulo}
+  // v2 (25/11, UX-01/04/05): o card abre a TAREFA, não o Kanban genérico. Antes os 28
+  // cards levavam todos para /projetos, e o consultor refazia o caminho a cada tarefa.
+  // Nome do projeto antes da chave; data em dd/mm com referência de atraso.
+  const fmtData = (iso: string) => {
+    if (!iso) return ''
+    const d = iso.slice(0, 10)
+    const [a, m, dia] = d.split('-')
+    if (!a || !m || !dia) return d
+    return `${dia}/${m}/${a}`
+  }
+
+  const diasDeAtraso = (iso: string) => {
+    if (!iso) return 0
+    const alvo = new Date(iso.slice(0, 10) + 'T00:00:00')
+    const hoje = new Date()
+    hoje.setHours(0, 0, 0, 0)
+    return Math.round((hoje.getTime() - alvo.getTime()) / 86400000)
+  }
+
+  const rotuloPrazo = (t: TarefaFila) => {
+    const base = fmtData(t.due_date)
+    if (!t.due_date) return 'sem prazo'
+    const dif = diasDeAtraso(t.due_date)
+    if (t.status === 'concluida') return base
+    if (dif > 0) return `${base} · venceu há ${dif} dia${dif > 1 ? 's' : ''}`
+    if (dif === 0) return `${base} · vence hoje`
+    return `${base} · vence em ${Math.abs(dif)} dia${Math.abs(dif) > 1 ? 's' : ''}`
+  }
+
+  const renderCard = (t: TarefaFila) => {
+    const alvo = `/projetos?projeto=${encodeURIComponent(t.project_key)}&tarefa=${encodeURIComponent(t.id)}`
+    return (
+      <div
+        key={t.id}
+        className={`p-4 rounded-xl border bg-white transition-colors hover:border-[#0B3556]/40 ${
+          t.status === 'bloqueada'
+            ? 'border-red-300'
+            : t.atrasada
+              ? 'border-amber-300'
+              : 'border-slate-200'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[15px] font-semibold text-[#0B3556] flex items-center gap-2 flex-wrap">
+              {t.titulo}
+              {t.status === 'bloqueada' && (
+                <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[11px] font-medium">
+                  bloqueada
+                </span>
+              )}
+              {t.status === 'concluida' && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[11px] font-medium">
+                  concluída
+                </span>
+              )}
+              {t.atrasada && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-medium">
+                  vencida
+                </span>
+              )}
+            </div>
+            <div className="text-[13px] text-slate-700 mt-1">
+              <span className="font-medium">{t.project_name}</span>
+              <span className="text-slate-500">
+                {' '}
+                · {t.project_stage} · {rotuloPrazo(t)}
+              </span>
+            </div>
+            {t.evidencia_esperada && (
+              <div className="text-[13px] text-slate-600 mt-0.5">
+                Evidência: {t.evidencia_esperada}
+              </div>
+            )}
             {t.status === 'bloqueada' && (
-              <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-medium">
-                bloqueada
-              </span>
+              <div className="text-[13px] text-red-700 mt-1">
+                Bloqueio: {t.bloqueio_motivo} · Dono: {t.bloqueio_dono} · Revisão:{' '}
+                {fmtData(t.bloqueio_revisao || '')}
+              </div>
             )}
-            {t.status === 'concluida' && (
-              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-medium">
-                concluída
-              </span>
+            {t.retorno_motivo && (
+              <div className="text-[13px] text-amber-800 mt-1">Devolvida: {t.retorno_motivo}</div>
             )}
-            {t.atrasada && (
-              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-medium">
-                vencida
-              </span>
+            {t.pendentes_obrigatorios > 0 && (
+              <div className="text-[13px] text-slate-700 mt-1">
+                {t.pendentes_obrigatorios} item(ns) obrigatório(s) pendente(s)
+              </div>
             )}
           </div>
-          <div className="text-xs text-slate-500 mt-1">
-            {t.project_name} ({t.project_key}) · etapa: {t.project_stage} · prazo: {t.due_date}
+          <div className="shrink-0 flex flex-col items-end gap-1.5">
+            <Link
+              to={alvo}
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-white bg-[#0B3556] hover:bg-[#1B5E8A] px-3 py-1.5 rounded-lg"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              {t.status === 'concluida' ? 'Ver tarefa' : 'Abrir tarefa'}
+            </Link>
+            <span className="text-[11px] text-slate-500 font-mono">{t.project_key}</span>
           </div>
-          {t.evidencia_esperada && (
-            <div className="text-xs text-slate-500 mt-0.5">Evidência: {t.evidencia_esperada}</div>
-          )}
-          {t.status === 'bloqueada' && (
-            <div className="text-xs text-red-700 mt-1">
-              Bloqueio: {t.bloqueio_motivo} · Dono: {t.bloqueio_dono} · Revisão:{' '}
-              {t.bloqueio_revisao}
-            </div>
-          )}
-          {t.retorno_motivo && (
-            <div className="text-xs text-amber-700 mt-1">Devolvida: {t.retorno_motivo}</div>
-          )}
-          {t.pendentes_obrigatorios > 0 && (
-            <div className="text-xs text-slate-600 mt-1">
-              {t.pendentes_obrigatorios} item(ns) obrigatório(s) pendente(s)
-            </div>
-          )}
-        </div>
-        <div className="shrink-0">
-          <Link
-            to="/projetos"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B3556] hover:text-[#1B5E8A]"
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-            Abrir projeto
-          </Link>
         </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   const secao = (titulo: string, itens: TarefaFila[], icone: React.ReactNode, cor: string) => (
     <div>

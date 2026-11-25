@@ -29,6 +29,11 @@ export default function PainelConvites() {
   const [generalError, setGeneralError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [sucesso, setSucesso] = useState<string | null>(null)
+  // v2 (25/11): o convite devolve o token uma única vez. Guardamos o link montado
+  // para o gestor copiar — antes a tela pedia para repassar um texto literal
+  // '<TOKEN_DO_CONVITE>', que não ativa nada (achado P0 do stress test).
+  const [linkConvite, setLinkConvite] = useState<string | null>(null)
+  const [copiado, setCopiado] = useState(false)
 
   if (!isAdmin) {
     return (
@@ -64,11 +69,15 @@ export default function PainelConvites() {
     if (err) return
 
     setIsSubmitting(true)
+    setLinkConvite(null)
+    setCopiado(false)
     try {
       const res = await criarConvite(email.trim(), role)
-      setSucesso(
-        `Convite criado para ${res.email} como ${PAPEIS.find((p) => p.value === res.role)?.label ?? res.role}. ` +
-          `Envie o link de ativação ao convidado: ${window.location.origin}/ativar-acesso?token=<TOKEN_DO_CONVITE>`,
+      const papelLabel = PAPEIS.find((p) => p.value === res.role)?.label ?? res.role
+      setSucesso(`Convite criado para ${res.email} como ${papelLabel}.`)
+      // O token só existe nesta resposta: se não guardarmos agora, ele se perde.
+      setLinkConvite(
+        res.token ? `${window.location.origin}/ativar-acesso?token=${res.token}` : null,
       )
       setEmail('')
     } catch (error) {
@@ -103,6 +112,41 @@ export default function PainelConvites() {
             <div className="mb-6 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-start gap-3 text-sm">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div className="leading-snug break-all">{sucesso}</div>
+            </div>
+          )}
+
+          {linkConvite && (
+            <div className="mb-6 p-4 rounded-lg bg-slate-50 border border-slate-300">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-700 mb-2">
+                Link de ativação — copie e envie ao convidado
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  readOnly
+                  value={linkConvite}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="flex-1 min-w-0 text-[13px] font-mono bg-white border border-slate-300 rounded-md px-3 py-2 text-slate-800"
+                />
+                <Button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(linkConvite)
+                      setCopiado(true)
+                      setTimeout(() => setCopiado(false), 2500)
+                    } catch {
+                      setCopiado(false)
+                    }
+                  }}
+                  className="h-10 shrink-0 bg-[#0B3556] hover:bg-[#1B5E8A] text-white text-[13px] font-semibold"
+                >
+                  {copiado ? 'Copiado ✓' : 'Copiar'}
+                </Button>
+              </div>
+              <div className="mt-2.5 text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 leading-snug">
+                Este link aparece <strong>uma única vez</strong> e expira em 48h. Se perder, crie um
+                novo convite.
+              </div>
             </div>
           )}
 

@@ -30,7 +30,14 @@ export interface AuthContextType {
   criarConvite: (
     email: string,
     role: Papel,
-  ) => Promise<{ id: string; email: string; role: Papel; expires_at: string }>
+  ) => Promise<{
+    id: string
+    email: string
+    role: Papel
+    expires_at: string
+    token?: string
+    link?: string
+  }>
   listarConvites: () => Promise<{
     items: { id: string; email: string; role: Papel; expires_at: string; created: string }[]
   }>
