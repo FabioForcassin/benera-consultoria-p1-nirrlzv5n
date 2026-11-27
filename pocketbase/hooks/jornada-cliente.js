@@ -387,14 +387,25 @@ routerAdd(
     if (!auth) return e.unauthorizedError('Autenticação necessária.')
     const chave = (e.request.pathValue('key') || '').trim()
 
-    const data = new DynamicModel({ momento: '', respostas: '', respondido_por: '' })
-    e.bindBody(data)
-    const momento = (data.momento || 'abertura').trim()
-    let lista = []
+    // O corpo chega com `respostas` como ARRAY JSON. DynamicModel não desserializa
+    // array em campo string (o bind falha antes de chegar aqui), então lemos o corpo
+    // cru e extraímos os campos manualmente.
+    let corpo = {}
     try {
-      lista = JSON.parse(data.respostas || '[]')
+      corpo = e.requestInfo().body || {}
     } catch (_) {
-      throw new BadRequestError('Respostas inválidas.')
+      corpo = {}
+    }
+    const momento = String(corpo.momento || 'abertura').trim()
+    const respondidoPor = String(corpo.respondido_por || auth.getString('email'))
+
+    let lista = corpo.respostas
+    if (typeof lista === 'string') {
+      try {
+        lista = JSON.parse(lista)
+      } catch (_) {
+        throw new BadRequestError('Respostas inválidas.')
+      }
     }
     if (!Array.isArray(lista) || lista.length === 0) {
       throw new BadRequestError('Nenhuma resposta enviada.')
@@ -410,7 +421,7 @@ routerAdd(
       rec.set('momento', momento)
       if (r.resposta_texto) rec.set('resposta_texto', String(r.resposta_texto).slice(0, 2000))
       if (typeof r.resposta_escala === 'number') rec.set('resposta_escala', r.resposta_escala)
-      rec.set('respondido_por', (data.respondido_por || auth.getString('email')).slice(0, 200))
+      rec.set('respondido_por', respondidoPor.slice(0, 200))
       $app.save(rec)
       gravadas++
     }
