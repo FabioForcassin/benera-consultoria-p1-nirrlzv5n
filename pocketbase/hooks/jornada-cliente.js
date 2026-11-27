@@ -122,6 +122,66 @@ routerAdd(
   $apis.requireAuth(),
 )
 
+// ---------------------------------------------------------------- modelo por serviço
+// GET /backend/v1/jornada-modelo/{service_id} — os blocos que aquele tipo de serviço tem.
+// Serve para o gestor ver a jornada ANTES de criar o projeto, e para o portal do cliente
+// montar a página sem depender de evento já publicado.
+routerAdd(
+  'GET',
+  '/backend/v1/jornada-modelo/{service_id}',
+  (e) => {
+    if (e.hasSuperuserAuth()) return e.next()
+    const auth = e.auth
+    if (!auth) return e.unauthorizedError('Autenticação necessária.')
+
+    const servicoId = (e.request.pathValue('service_id') || '').trim()
+    if (!servicoId) throw new BadRequestError('Informe o tipo de serviço.')
+
+    let nomeServico = ''
+    try {
+      nomeServico = $app.findRecordById('service_types', servicoId).getString('name')
+    } catch (_) {
+      return e.notFoundError('Tipo de serviço não encontrado.')
+    }
+
+    const blocos = []
+    try {
+      const bs = $app.findRecordsByFilter(
+        'jornada_blocos',
+        'service_type_id = {:sid} && ativo = true',
+        'ordem',
+        50,
+        0,
+        { sid: servicoId },
+      )
+      for (const b of bs) {
+        blocos.push({
+          id: b.id,
+          titulo: b.getString('titulo'),
+          resumo: b.getString('resumo'),
+          explicacao: b.getString('explicacao'),
+          marcos: (b.getString('marcos') || '').split('|').filter(Boolean),
+          ordem: b.getInt('ordem'),
+          semana_inicio: b.getInt('semana_inicio'),
+          semana_fim: b.getInt('semana_fim'),
+        })
+      }
+    } catch (errBloco) {
+      console.log('jornada_blocos falhou: ' + String(errBloco))
+    }
+
+    const duracao = blocos.length ? Math.max(...blocos.map((b) => b.semana_fim || 0)) : 0
+
+    return e.json(200, {
+      service_type_id: servicoId,
+      service_name: nomeServico,
+      duracao_semanas: duracao,
+      blocos: blocos,
+    })
+  },
+  $apis.requireAuth(),
+)
+
 // ---------------------------------------------------------------- publicar evento
 routerAdd(
   'POST',
