@@ -1092,8 +1092,20 @@ export default function PainelProjetos() {
     }
   }
 
-  const moverNoKanban = async (p: Projeto, destino: string) => {
+  // v2 (27/11, UX-03): avançar etapa deixou de ser um clique só. Avançar é
+  // irreversível (a esteira recusa retrocesso), e o botão ficava colado no card
+  // atrasado — o lugar exato onde alguém com pressa clica. Agora confirma, dizendo
+  // para onde vai e o que isso significa.
+  const [confirmar, setConfirmar] = useState<{ p: Projeto; destino: string } | null>(null)
+
+  const moverNoKanban = (p: Projeto, destino: string) => {
     setKanbanMsg(null)
+    setConfirmar({ p, destino })
+  }
+
+  const executarMover = async (p: Projeto, destino: string) => {
+    setKanbanMsg(null)
+    setConfirmar(null)
     try {
       const body: Record<string, string> = { destino }
       const ko = kickoffKanban[p.project_key]
@@ -1102,7 +1114,10 @@ export default function PainelProjetos() {
         method: 'POST',
         body: JSON.stringify(body),
       })
-      setKanbanMsg({ ok: true, text: `${p.project_key} movido para "${destino}".` })
+      setKanbanMsg({
+        ok: true,
+        text: `${p.project_key} avançou para "${destino}". A etapa anterior não volta.`,
+      })
       await carregarCarteira(true)
     } catch (err) {
       setKanbanMsg({ ok: false, text: translateAuthError(err) })
@@ -3620,6 +3635,44 @@ export default function PainelProjetos() {
               <Loader2 className="w-6 h-6 animate-spin text-[#0B3556]" />
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* UX-03: confirmação de avanço de etapa — ação irreversível */}
+      <Dialog open={!!confirmar} onOpenChange={(v) => !v && setConfirmar(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-[#0B3556]">Avançar etapa?</DialogTitle>
+            <DialogDescription className="text-[13.5px] text-slate-600">
+              Esta ação não tem volta: a esteira não permite retroceder de etapa.
+            </DialogDescription>
+          </DialogHeader>
+          {confirmar && (
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-2 text-[13.5px]">
+              <div className="font-semibold text-slate-800">{confirmar.p.name}</div>
+              <div className="text-slate-600">{confirmar.p.project_key}</div>
+              <div className="flex items-center gap-2 pt-1">
+                <span className="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 font-medium">
+                  {confirmar.p.stage}
+                </span>
+                <span className="text-slate-400">→</span>
+                <span className="px-2 py-0.5 rounded bg-[#0B3556] text-white font-semibold">
+                  {confirmar.destino}
+                </span>
+              </div>
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setConfirmar(null)} className="text-[13.5px]">
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => confirmar && void executarMover(confirmar.p, confirmar.destino)}
+              className="text-[13.5px] bg-[#0B3556] hover:bg-[#1B5E8A] text-white font-semibold"
+            >
+              Avançar para {confirmar?.destino}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
