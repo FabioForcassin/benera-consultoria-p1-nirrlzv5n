@@ -239,14 +239,16 @@ routerAdd(
       regs = $app.findRecordsByFilter(
         'projeto_interlocutores',
         'project_key = {:pk}',
-        '-created',
+        '-id',
         50,
         0,
         {
           pk: chave,
         },
       )
-    } catch (_) {}
+    } catch (errInter) {
+      console.log('interlocutores falhou: ' + String(errInter))
+    }
     const items = []
     for (const r of regs) {
       items.push({
@@ -348,12 +350,15 @@ routerAdd(
       }
     } catch (_) {}
 
+    // ATENÇÃO: não engolir o erro. Um catch vazio aqui já escondeu defeito real:
+    // ordenar por campo inexistente devolvia lista vazia com o dado gravado no banco.
+    // Ordena por -id, que existe em qualquer coleção.
     let respostas = []
     try {
       const rs = $app.findRecordsByFilter(
         'pesquisa_respostas',
         'project_key = {:pk}',
-        '-created',
+        '-id',
         200,
         0,
         {
@@ -368,10 +373,11 @@ routerAdd(
           resposta_texto: r.getString('resposta_texto'),
           resposta_escala: r.getInt('resposta_escala'),
           respondido_por: r.getString('respondido_por'),
-          created: r.getString('created'),
         })
       }
-    } catch (_) {}
+    } catch (errResposta) {
+      console.log('pesquisa_respostas falhou: ' + String(errResposta))
+    }
 
     return e.json(200, { perguntas: perguntas, respostas: respostas })
   },
